@@ -2,11 +2,11 @@
 //!
 //! Two APIs:
 //!
-//! - Typed values: this package is the TOML format for `std/serial` (eider-lang #100, #167). A
+//! - Typed values: this package is the TOML format for `std/serialization` (eider-lang #100, #167). A
 //!   type with `@[derive(Serialize, Deserialize)]`, or your own impls, goes to TOML with
 //!   `to_string(x)` / `to_bytes(x)` and comes back with `from_string(s)` / `from_bytes(src)`;
-//!   the type to read is the expected one: `let r: Result[Config, serial.Error] =
-//!   toml.from_string(text)`. `@[serial(...)]` shapes the mapping for every format and
+//!   the type to read is the expected one: `let r: Result[Config, serialization.Error] =
+//!   toml.from_string(text)`. `@[serialization(...)]` shapes the mapping for every format and
 //!   `@[toml(...)]` (`name`, `skip`, `default`, `rename_all`, `tag`, `unknown`) for this one.
 //!   The whole of TOML 1.0 is read (`toml.doc`: tables, arrays of tables, dotted keys, every
 //!   string form, floats, date-times, inline tables). A record is a table, a list an array
@@ -26,7 +26,7 @@
 
 import std.bytes
 import std.encoding
-import std.serial
+import std.serialization
 import std.time
 import toml.doc
 
@@ -379,39 +379,39 @@ pub fn quote(s: List[u8]) -> List[u8] {
     out
 }
 
-// ---- typed values: the format for std/serial
+// ---- typed values: the format for std/serialization
 
-/// A TOML writer for `serial.Serialize` (`to_bytes`, `to_string`): the format named "toml". The
-/// events build a `serial.Value` (a TOML document cannot be written in event order: a table's
+/// A TOML writer for `serialization.Serialize` (`to_bytes`, `to_string`): the format named "toml". The
+/// events build a `serialization.Value` (a TOML document cannot be written in event order: a table's
 /// plain keys come before its sub-tables), which `to_bytes` renders.
-pub type Serializer = { v: serial.ValueSerializer }
+pub type Serializer = { v: serialization.ValueSerializer }
 
-pub fn serializer() -> Serializer { Serializer(serial.ValueSerializer(List.new(), None, false)) }
+pub fn serializer() -> Serializer { Serializer(serialization.ValueSerializer(List.new(), None, false)) }
 
-impl serial.Serializer for Serializer {
+impl serialization.Serializer for Serializer {
     fn format(self) -> str { "toml" }
-    fn bool(inout self, v: bool) -> Result[(), serial.Error] { self.v.bool(v) }
-    fn int(inout self, v: i64) -> Result[(), serial.Error] { self.v.int(v) }
-    fn uint(inout self, v: u64) -> Result[(), serial.Error] {
-        if v > 9223372036854775807 { return Err(serial.error("TOML integers are 64-bit signed: the number is too large")) }
+    fn bool(inout self, v: bool) -> Result[(), serialization.Error] { self.v.bool(v) }
+    fn int(inout self, v: i64) -> Result[(), serialization.Error] { self.v.int(v) }
+    fn uint(inout self, v: u64) -> Result[(), serialization.Error] {
+        if v > 9223372036854775807 { return Err(serialization.error("TOML integers are 64-bit signed: the number is too large")) }
         self.v.uint(v)
     }
-    fn float(inout self, v: f64) -> Result[(), serial.Error] { self.v.float(v) }
-    fn string(inout self, v: List[u8]) -> Result[(), serial.Error] { self.v.string(v) }
-    fn bytes(inout self, v: List[u8]) -> Result[(), serial.Error] { self.v.bytes(v) }
-    fn time(inout self, v: time.DateTime) -> Result[(), serial.Error] { self.v.time(v) }
-    fn none(inout self) -> Result[(), serial.Error] { self.v.none() }
-    fn begin_list(inout self, len: usize) -> Result[(), serial.Error] { self.v.begin_list(len) }
-    fn end_list(inout self) -> Result[(), serial.Error] { self.v.end_list() }
-    fn begin_map(inout self, len: usize) -> Result[(), serial.Error] { self.v.begin_map(len) }
-    fn key(inout self, k: List[u8]) -> Result[(), serial.Error] { self.v.key(k) }
-    fn end_map(inout self) -> Result[(), serial.Error] { self.v.end_map() }
-    fn begin_record(inout self, len: usize) -> Result[(), serial.Error] { self.v.begin_record(len) }
-    fn field(inout self, name: List[u8]) -> Result[(), serial.Error] { self.v.field(name) }
-    fn end_record(inout self) -> Result[(), serial.Error] { self.v.end_record() }
-    fn begin_variant(inout self, name: List[u8], tag: List[u8], len: usize) -> Result[(), serial.Error] { self.v.begin_variant(name, tag, len) }
-    fn end_variant(inout self) -> Result[(), serial.Error] { self.v.end_variant() }
-    fn merge_next(inout self) -> Result[(), serial.Error] { self.v.merge_next() }
+    fn float(inout self, v: f64) -> Result[(), serialization.Error] { self.v.float(v) }
+    fn string(inout self, v: List[u8]) -> Result[(), serialization.Error] { self.v.string(v) }
+    fn bytes(inout self, v: List[u8]) -> Result[(), serialization.Error] { self.v.bytes(v) }
+    fn time(inout self, v: time.DateTime) -> Result[(), serialization.Error] { self.v.time(v) }
+    fn none(inout self) -> Result[(), serialization.Error] { self.v.none() }
+    fn begin_list(inout self, len: usize) -> Result[(), serialization.Error] { self.v.begin_list(len) }
+    fn end_list(inout self) -> Result[(), serialization.Error] { self.v.end_list() }
+    fn begin_map(inout self, len: usize) -> Result[(), serialization.Error] { self.v.begin_map(len) }
+    fn key(inout self, k: List[u8]) -> Result[(), serialization.Error] { self.v.key(k) }
+    fn end_map(inout self) -> Result[(), serialization.Error] { self.v.end_map() }
+    fn begin_record(inout self, len: usize) -> Result[(), serialization.Error] { self.v.begin_record(len) }
+    fn field(inout self, name: List[u8]) -> Result[(), serialization.Error] { self.v.field(name) }
+    fn end_record(inout self) -> Result[(), serialization.Error] { self.v.end_record() }
+    fn begin_variant(inout self, name: List[u8], tag: List[u8], len: usize) -> Result[(), serialization.Error] { self.v.begin_variant(name, tag, len) }
+    fn end_variant(inout self) -> Result[(), serialization.Error] { self.v.end_variant() }
+    fn merge_next(inout self) -> Result[(), serialization.Error] { self.v.merge_next() }
 }
 
 fn is_bare_key(k: List[u8]) -> bool {
@@ -474,24 +474,24 @@ fn float_text(v: f64) -> List[u8] {
     t
 }
 
-fn is_null(v: serial.Value) -> bool {
+fn is_null(v: serialization.Value) -> bool {
     match v {
-        serial.VNull => true
+        serialization.VNull => true
         _ => false
     }
 }
 
-fn is_map(v: serial.Value) -> bool {
+fn is_map(v: serialization.Value) -> bool {
     match v {
-        serial.VMap(_) => true
+        serialization.VMap(_) => true
         _ => false
     }
 }
 
 /// A non-empty list whose elements are all tables: written as `[[a.b]]` sections.
-fn is_tables(v: serial.Value) -> bool {
+fn is_tables(v: serialization.Value) -> bool {
     match v {
-        serial.VList(xs) => {
+        serialization.VList(xs) => {
             if xs.len() == 0 { return false }
             for x in xs {
                 if !is_map(x) { return false }
@@ -503,39 +503,39 @@ fn is_tables(v: serial.Value) -> bool {
 }
 
 /// A value written inline: scalars, arrays and inline tables.
-fn inline(inout out: List[u8], v: serial.Value) -> Result[(), serial.Error] {
+fn inline(inout out: List[u8], v: serialization.Value) -> Result[(), serialization.Error] {
     match v {
-        serial.VNull => Err(serial.error("TOML has no null: an absent option cannot be written inside a list"))
-        serial.VBool(b) => {
+        serialization.VNull => Err(serialization.error("TOML has no null: an absent option cannot be written inside a list"))
+        serialization.VBool(b) => {
             let word = if b { "true".bytes() } else { "false".bytes() }
             bytes.append(inout out, word)
             Ok(())
         }
-        serial.VInt(n) => {
+        serialization.VInt(n) => {
             bytes.append(inout out, bytes.from_i64(n))
             Ok(())
         }
-        serial.VUint(u) => {
+        serialization.VUint(u) => {
             bytes.append(inout out, bytes.from_u64(u))
             Ok(())
         }
-        serial.VFloat(f) => {
+        serialization.VFloat(f) => {
             bytes.append(inout out, float_text(f))
             Ok(())
         }
-        serial.VStr(s) => {
+        serialization.VStr(s) => {
             bytes.append(inout out, quote_full(s))
             Ok(())
         }
-        serial.VBytes(b) => {
+        serialization.VBytes(b) => {
             bytes.append(inout out, quote_full(encoding.base64(b).bytes()))
             Ok(())
         }
-        serial.VTime(t) => {
+        serialization.VTime(t) => {
             bytes.append(inout out, t.rfc3339().bytes())
             Ok(())
         }
-        serial.VList(xs) => {
+        serialization.VList(xs) => {
             out.push(91)
             for i in 0..xs.len() {
                 if i > 0 { bytes.append(inout out, ", ".bytes()) }
@@ -544,7 +544,7 @@ fn inline(inout out: List[u8], v: serial.Value) -> Result[(), serial.Error] {
             out.push(93)
             Ok(())
         }
-        serial.VMap(es) => {
+        serialization.VMap(es) => {
             out.push(123)
             let mut first = true
             for e in es {
@@ -568,7 +568,7 @@ fn dotted(path: List[List[u8]]) -> List[u8] {
 }
 
 /// The members of a table: plain `key = value` lines first, then its sub-tables.
-fn table_body(inout out: List[u8], path: List[List[u8]], es: List[serial.Entry]) -> Result[(), serial.Error] {
+fn table_body(inout out: List[u8], path: List[List[u8]], es: List[serialization.Entry]) -> Result[(), serialization.Error] {
     for e in es {
         if is_null(e.value) || is_map(e.value) || is_tables(e.value) { continue }
         bytes.append(inout out, key_text(e.key))
@@ -578,7 +578,7 @@ fn table_body(inout out: List[u8], path: List[List[u8]], es: List[serial.Entry])
             Err(err) => {
                 let mut where_ = path.copy()
                 where_.push(e.key.copy())
-                return Err(serial.error_at(dotted(where_), err.msg))
+                return Err(serialization.error_at(dotted(where_), err.msg))
             }
         }
         out.push(10)
@@ -587,18 +587,18 @@ fn table_body(inout out: List[u8], path: List[List[u8]], es: List[serial.Entry])
         let mut sub = path.copy()
         sub.push(e.key.copy())
         match e.value {
-            serial.VMap(inner) => {
+            serialization.VMap(inner) => {
                 if out.len() > 0 { out.push(10) }
                 out.push(91)
                 bytes.append(inout out, dotted(sub))
                 bytes.append(inout out, "]\n".bytes())
                 table_body(inout out, sub, inner)?
             }
-            serial.VList(xs) => {
+            serialization.VList(xs) => {
                 if is_tables(e.value) {
                     for x in xs {
                         match x {
-                            serial.VMap(inner) => {
+                            serialization.VMap(inner) => {
                                 if out.len() > 0 { out.push(10) }
                                 bytes.append(inout out, "[[".bytes())
                                 bytes.append(inout out, dotted(sub))
@@ -617,46 +617,46 @@ fn table_body(inout out: List[u8], path: List[List[u8]], es: List[serial.Entry])
 }
 
 /// The TOML text of a table value.
-fn render(v: serial.Value) -> Result[List[u8], serial.Error] {
+fn render(v: serialization.Value) -> Result[List[u8], serialization.Error] {
     match v {
-        serial.VMap(es) => {
+        serialization.VMap(es) => {
             let mut out: List[u8] = List.new()
             table_body(inout out, List.new(), es)?
             Ok(out)
         }
-        _ => Err(serial.error("a TOML document is a table: write a record or a map at the top"))
+        _ => Err(serialization.error("a TOML document is a table: write a record or a map at the top"))
     }
 }
 
 /// `x` as TOML text. `x` must be a record, a map or an enum with fields.
-pub fn to_bytes[T: serial.Serialize](x: T) -> Result[List[u8], serial.Error] {
+pub fn to_bytes[T: serialization.Serialize](x: T) -> Result[List[u8], serialization.Error] {
     let mut s = serializer()
     x.serialize(inout s)?
     match s.v.out {
         Some(v) => render(v)
-        None => Err(serial.error("nothing was written"))
+        None => Err(serialization.error("nothing was written"))
     }
 }
 
 /// `x` as TOML text, as a `String`.
-pub fn to_string[T: serial.Serialize](x: T) -> Result[String, serial.Error] {
+pub fn to_string[T: serialization.Serialize](x: T) -> Result[String, serialization.Error] {
     let b = to_bytes(x)?
     match String.from_bytes(b) {
         Ok(s) => Ok(s)
-        Err(_) => Err(serial.error("the text has a NUL character"))
+        Err(_) => Err(serialization.error("the text has a NUL character"))
     }
 }
 
 /// The value of type T in the TOML text `src`, parsed within `doc.limits()` (8 MiB).
-pub fn from_bytes[T: serial.Deserialize](src: List[u8]) -> Result[T, serial.Error] { from_bytes_with(src, doc.limits()) }
+pub fn from_bytes[T: serialization.Deserialize](src: List[u8]) -> Result[T, serialization.Error] { from_bytes_with(src, doc.limits()) }
 
 /// The value of type T in the TOML text `s`.
-pub fn from_string[T: serial.Deserialize](s: String) -> Result[T, serial.Error] { from_bytes(s.bytes()) }
+pub fn from_string[T: serialization.Deserialize](s: String) -> Result[T, serialization.Error] { from_bytes(s.bytes()) }
 
-pub fn from_bytes_with[T: serial.Deserialize](src: List[u8], lim: doc.Limits) -> Result[T, serial.Error] {
+pub fn from_bytes_with[T: serialization.Deserialize](src: List[u8], lim: doc.Limits) -> Result[T, serialization.Error] {
     let d = match doc.parse_with(src, lim) {
         Ok(x) => x
-        Err(e) => { return Err(serial.error_at(List.new(), doc.error_text(e))) }
+        Err(e) => { return Err(serialization.error_at(List.new(), doc.error_text(e))) }
     }
     T.deserialize(doc.deserializer(d, d.root))
 }

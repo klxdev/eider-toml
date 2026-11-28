@@ -1,4 +1,4 @@
-//! toml.doc: a complete TOML 1.0 document as a tree, and the reader for `std/serial`.
+//! toml.doc: a complete TOML 1.0 document as a tree, and the reader for `std/serialization`.
 //!
 //! `parse(src)` reads a whole document: comments, `[table]` and `[[array of tables]]`
 //! headers, bare, quoted and dotted keys, basic, literal and multi-line strings (every escape,
@@ -11,11 +11,11 @@
 //! A parsed document is an arena, like eider-json's (Eider has value semantics, so a tree of
 //! owned nodes would be copied on every read): a node is named by its index (`u32`), scalars
 //! keep their text in `strs`, tables and arrays their children in `conts`. `Deserializer` is a
-//! cursor on one node, for `serial.Deserialize`; the format is named "toml".
+//! cursor on one node, for `serialization.Deserialize`; the format is named "toml".
 
 import std.bytes
 import std.encoding
-import std.serial
+import std.serialization
 import std.strings
 import std.time
 
@@ -796,44 +796,44 @@ fn kind_word(k: u32) -> str {
     "a table"
 }
 
-/// A cursor on node `node` of a parsed document, for `serial.Deserialize`: the format named
+/// A cursor on node `node` of a parsed document, for `serialization.Deserialize`: the format named
 /// "toml". `path` is the path to the node (`servers[1].host`).
 pub type Deserializer = { doc: Doc, node: u32, path: List[u8] }
 
 /// A reader of node `node` (path empty).
 pub fn deserializer(doc: Doc, node: u32) -> Deserializer { Deserializer(doc, node, List.new()) }
 
-impl serial.Deserializer for Deserializer {
+impl serialization.Deserializer for Deserializer {
     fn format(self) -> str { "toml" }
     fn path(self) -> List[u8] { self.path.copy() }
-    fn kind(self) -> serial.Kind {
+    fn kind(self) -> serialization.Kind {
         let k = kind(self.doc, self.node)
-        if k == STR { return serial.KStr }
-        if k == INT { return serial.KInt }
-        if k == FLOAT { return serial.KFloat }
-        if k == BOOL { return serial.KBool }
-        if k == DATETIME || k == LOCAL { return serial.KTime }
-        if k == ARRAY { return serial.KList }
-        serial.KMap
+        if k == STR { return serialization.KStr }
+        if k == INT { return serialization.KInt }
+        if k == FLOAT { return serialization.KFloat }
+        if k == BOOL { return serialization.KBool }
+        if k == DATETIME || k == LOCAL { return serialization.KTime }
+        if k == ARRAY { return serialization.KList }
+        serialization.KMap
     }
-    fn read_bool(self) -> Result[bool, serial.Error] {
-        if kind(self.doc, self.node) != BOOL { return Err(serial.expected(self, "a boolean")) }
+    fn read_bool(self) -> Result[bool, serialization.Error] {
+        if kind(self.doc, self.node) != BOOL { return Err(serialization.expected(self, "a boolean")) }
         Ok(self.doc.nodes[self.node as usize].n != 0)
     }
-    fn read_i64(self) -> Result[i64, serial.Error] {
-        if kind(self.doc, self.node) != INT { return Err(serial.expected(self, "an integer")) }
+    fn read_i64(self) -> Result[i64, serialization.Error] {
+        if kind(self.doc, self.node) != INT { return Err(serialization.expected(self, "an integer")) }
         Ok(self.doc.nodes[self.node as usize].n)
     }
-    fn read_u64(self) -> Result[u64, serial.Error] {
-        if kind(self.doc, self.node) != INT { return Err(serial.expected(self, "an integer")) }
+    fn read_u64(self) -> Result[u64, serialization.Error] {
+        if kind(self.doc, self.node) != INT { return Err(serialization.expected(self, "an integer")) }
         let n = self.doc.nodes[self.node as usize].n
-        if n < 0 { return Err(serial.fail(self, "the number is out of range")) }
+        if n < 0 { return Err(serialization.fail(self, "the number is out of range")) }
         Ok(n as u64)
     }
-    fn read_f64(self) -> Result[f64, serial.Error] {
+    fn read_f64(self) -> Result[f64, serialization.Error] {
         let k = kind(self.doc, self.node)
         if k == INT { return Ok(self.doc.nodes[self.node as usize].n as f64) }
-        if k != FLOAT { return Err(serial.expected(self, "a number")) }
+        if k != FLOAT { return Err(serialization.expected(self, "a number")) }
         let t = text(self.doc, self.node)
         let zero = 0.0
         if bytes.ends_with(t, "inf".bytes()) {
@@ -844,42 +844,42 @@ impl serial.Deserializer for Deserializer {
         match String.from_bytes(t) {
             Ok(s) => match strings.parse_f64(s) {
                 Ok(v) => Ok(v)
-                Err(_) => Err(serial.fail(self, "the number is out of range"))
+                Err(_) => Err(serialization.fail(self, "the number is out of range"))
             }
-            Err(_) => Err(serial.fail(self, "not a number"))
+            Err(_) => Err(serialization.fail(self, "not a number"))
         }
     }
-    fn read_string(self) -> Result[List[u8], serial.Error] {
-        if kind(self.doc, self.node) != STR { return Err(serial.expected(self, "a string")) }
+    fn read_string(self) -> Result[List[u8], serialization.Error] {
+        if kind(self.doc, self.node) != STR { return Err(serialization.expected(self, "a string")) }
         Ok(text(self.doc, self.node))
     }
-    fn read_bytes(self) -> Result[List[u8], serial.Error] {
-        if kind(self.doc, self.node) != STR { return Err(serial.expected(self, "a base64 string")) }
+    fn read_bytes(self) -> Result[List[u8], serialization.Error] {
+        if kind(self.doc, self.node) != STR { return Err(serialization.expected(self, "a base64 string")) }
         match encoding.unbase64(text(self.doc, self.node)) {
             Ok(b) => Ok(b)
-            Err(_) => Err(serial.fail(self, "not base64 text"))
+            Err(_) => Err(serialization.fail(self, "not base64 text"))
         }
     }
-    fn read_time(self) -> Result[time.DateTime, serial.Error] {
+    fn read_time(self) -> Result[time.DateTime, serialization.Error] {
         let k = kind(self.doc, self.node)
-        if k == LOCAL { return Err(serial.fail(self, "expected a date-time with a UTC offset, found a local date or time")) }
-        if k != DATETIME { return Err(serial.expected(self, "a date-time")) }
+        if k == LOCAL { return Err(serialization.fail(self, "expected a date-time with a UTC offset, found a local date or time")) }
+        if k != DATETIME { return Err(serialization.expected(self, "a date-time")) }
         match time.parse_rfc3339(text(self.doc, self.node)) {
             Ok(t) => Ok(t)
-            Err(m) => Err(serial.error_at(self.path.copy(), m.bytes()))
+            Err(m) => Err(serialization.error_at(self.path.copy(), m.bytes()))
         }
     }
     fn len(self) -> usize { len(self.doc, self.node) as usize }
-    fn at(self, i: usize) -> Result[Deserializer, serial.Error] {
+    fn at(self, i: usize) -> Result[Deserializer, serialization.Error] {
         if kind(self.doc, self.node) == ARRAY {
             let c = cont(self.doc, self.node)
-            if i < c.vals.len() { return Ok(Deserializer(self.doc, c.vals[i].copy(), serial.path_index(self.path, i))) }
+            if i < c.vals.len() { return Ok(Deserializer(self.doc, c.vals[i].copy(), serialization.path_index(self.path, i))) }
         }
-        Err(serial.fail(self, "no such element"))
+        Err(serialization.fail(self, "no such element"))
     }
     fn get(self, key: List[u8]) -> Option[Deserializer] {
         match get(self.doc, self.node, key.copy()) {
-            Some(id) => Some(Deserializer(self.doc, id, serial.path_field(self.path, key)))
+            Some(id) => Some(Deserializer(self.doc, id, serialization.path_field(self.path, key)))
             None => None
         }
     }
@@ -889,6 +889,6 @@ impl serial.Deserializer for Deserializer {
     }
     fn value_at(self, i: usize) -> Deserializer {
         let c = cont(self.doc, self.node)
-        Deserializer(self.doc, c.vals[i].copy(), serial.path_field(self.path, c.keys[i]))
+        Deserializer(self.doc, c.vals[i].copy(), serialization.path_field(self.path, c.keys[i]))
     }
 }

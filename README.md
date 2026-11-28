@@ -1,10 +1,10 @@
 # eider-toml
 
-TOML for [Eider](https://github.com/klxdev/eider-lang): a `std/serial` format, a complete TOML 1.0 document tree, and the flattened subset eider-pkg reads. Pure Eider; it needs no capability.
+TOML for [Eider](https://github.com/klxdev/eider-lang): a `std/serialization` format, a complete TOML 1.0 document tree, and the flattened subset eider-pkg reads. Pure Eider; it needs no capability.
 
 - **Typed values** (`import toml`, eider-lang #167): a type with `@[derive(Serialize, Deserialize)]`
   goes to TOML with `toml.to_string(x)` and comes back with
-  `let r: Result[Config, serial.Error] = toml.from_string(text)`. `@[serial(...)]` shapes the
+  `let r: Result[Config, serialization.Error] = toml.from_string(text)`. `@[serialization(...)]` shapes the
   mapping for every format and `@[toml(...)]` (`name`, `skip`, `default`, `rename_all`, `tag`,
   `unknown`) for this one. Records are tables, lists of records `[[arrays of tables]]`, an absent
   option is left out, bytes are base64 text, a `time.DateTime` is a TOML date-time. Errors name

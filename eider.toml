@@ -1,5 +1,5 @@
 [package]
 name = "toml"
-version = "0.8.0"
+version = "0.8.1"
 eider = "0.8"
-description = "TOML 1.0 as a std/serial format, a document tree, and the flattened subset Eider manifests use"
+description = "TOML 1.0 as a std/serialization format, a document tree, and the flattened subset Eider manifests use"
