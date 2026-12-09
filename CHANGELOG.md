@@ -3,6 +3,15 @@
 eider-toml's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## 0.10.1
+
+For Eider 0.10. Additions for reading a file through the document tree and still saying where a value is (eider-lang #174: eider-pkg reads `eider.toml` this way from Eider 0.10.3), and one fix. Nothing is removed: the flattened `toml.parse`/`get`/`children`/`quote` are as they were.
+
+- `toml.doc`: `line(d, id)` is the source line of a node (a value where it starts, a table at its header or at the key that first names it). `key_at(d, id, i)` and `child_at(d, id, i)` give the members of a table and the elements of an array in order, so a document can be walked without a `Deserializer`. Nodes are numbered in source order, which is now stated: sorting values by index gives the order of the file, whatever tables they are in.
+- `toml.doc`: `locate(d, path)` is the node a `std/serialization` path names (`servers[1].host`, as a reader's errors give it), and `line_at(d, path)` its line, or the line of the nearest value around it that exists (a missing member is reported at its table).
+- `toml.from_doc(d)` and `toml.from_node(d, node)` read a typed value from a document that is already parsed, so the caller keeps the document and can ask for lines: `doc.line_at(d, e.path)` for an error, or the line of any value it read. `from_bytes` and `from_string` are unchanged.
+- Fixed: an error about the table a header names (`the table is defined twice`, `the key is already defined and is not a table`, `... not an array of tables`, `an inline table cannot be extended`, `the key is already a value, not a table`) was reported on the line after the header, column 1; it is reported at the header. The line kept for a table whose header ends the file without a newline was one too low, and the line of a table first named by a longer header (`[a.b]` names `a`) was the line after that header; both are the header's line.
+
 ## 0.10.0
 
 For Eider 0.10: the version and the `eider` series move to 0.10 with the toolchain; no source changes.

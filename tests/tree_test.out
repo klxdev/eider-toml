@@ -1,0 +1,61 @@
+-- the tree
+ table line 1
+title value line 2
+server table line 4
+server.host value line 5
+server.ports array line 6
+server.ports[0] value line 7
+server.ports[1] value line 8
+server.opts table line 10
+server.opts.tls value line 10
+server.opts.alpn array line 10
+server.opts.alpn[0] value line 10
+peer array line 12
+peer[0] table line 12
+peer[0].name value line 13
+peer[1] table line 18
+peer[1].name value line 19
+peer[1].link table line 20
+peer[1].link.up value line 20
+limits table line 15
+limits.conns table line 15
+limits.conns.max value line 16
+dotted.key table line 22
+dotted.key.v value line 23
+-- values in the order of the file: by node index
+2 5 7 8 10 10 13 16 19 20 23
+-- paths
+``: line 1
+`title`: line 2
+`server.ports`: line 6
+`server.ports[1]`: line 8
+`server.ports[2]`: no such value; nearest at line 6
+`server.opts.alpn[0]`: line 10
+`peer`: line 12
+`peer[1]`: line 18
+`peer[1].name`: line 19
+`peer[1].link.up`: line 20
+`peer[2].name`: no such value; nearest at line 12
+`peer[0].weight`: no such value; nearest at line 12
+`limits`: line 15
+`limits.conns.max`: line 16
+`dotted.key`: line 22
+`dotted.key.v`: line 23
+`dotted`: no such value; nearest at line 1
+`nothing.here`: no such value; nearest at line 1
+`title.sub`: no such value; nearest at line 2
+`server.ports[x]`: no such value; nearest at line 6
+-- members and elements
+server dotted.key [] none none []
+-- a header on the last line, without a newline
+2
+1 1 1
+-- typed values of a parsed document, errors with their lines
+good: ok, 2 peers
+wrong kind: line 1: title: expected a string, found an integer
+in a list: line 5: server.ports[1]: expected an integer, found a string
+missing member: line 3: server: missing field `host`
+in the second table: line 10: peer[1].weight: expected an integer, found a string
+unknown member: line 2: server: unknown field `color`
+missing table: line 1: missing field `server`
+syntax: line 3, column 1: the table is defined twice

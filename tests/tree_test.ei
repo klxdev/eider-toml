@@ -1,0 +1,178 @@
+import std.bytes
+import std.io
+import std.serialization
+import toml
+import toml.doc
+
+// The document as a tree with source lines: `line`, `key_at`, `child_at`, the node a
+// std/serialization path names (`locate`, `line_at`), and typed values read from a parsed
+// document (`toml.from_doc`), whose errors then have a line.
+
+const SRC: str = "# a manifest\ntitle = \"x\"\n\n[server]\nhost = \"h\"\nports = [\n  80,\n  443,\n]\nopts = {{ tls = true, alpn = [\"h2\"] }}\n\n[[peer]]\nname = \"a\"\n\n[limits.conns]\nmax = 5\n\n[[peer]]\nname = \"b\"\nlink.up = 1\n\n[\"dotted.key\"]\nv = 1\n"
+
+fn num(n: u32) -> List[u8] { bytes.from_u64(n as u64) }
+
+/// Every node below `id` as `path kind@line #index`, in the order of the tree.
+fn walk(d: doc.Doc, id: u32, path: List[u8], inout ids: List[u32]) uses io {
+    let k = doc.kind(d, id)
+    let mut l = path.copy()
+    let what = if k == doc.TABLE { " table" } else if k == doc.ARRAY { " array" } else { " value" }
+    bytes.append(inout l, what.bytes())
+    bytes.append(inout l, " line ".bytes())
+    bytes.append(inout l, num(doc.line(d, id)))
+    io.outln(l)
+    ids.push(id)
+    for i in 0..doc.len(d, id) {
+        let c = doc.child_at(d, id, i).unwrap()
+        let p = if k == doc.TABLE { serialization.path_field(path, doc.key_at(d, id, i)) } else { serialization.path_index(path, i as usize) }
+        walk(d, c, p, inout ids)
+    }
+}
+
+fn where_(d: doc.Doc, path: str) uses io {
+    let mut l = "`".bytes()
+    bytes.append(inout l, path.bytes())
+    bytes.append(inout l, "`: ".bytes())
+    match doc.locate(d, path.bytes()) {
+        Some(id) => {
+            bytes.append(inout l, "line ".bytes())
+            bytes.append(inout l, num(doc.line(d, id)))
+        }
+        None => {
+            bytes.append(inout l, "no such value; nearest at line ".bytes())
+            bytes.append(inout l, num(doc.line_at(d, path.bytes())))
+        }
+    }
+    io.outln(l)
+}
+
+@[derive(Deserialize)]
+type Peer = { name: String, @[serialization(default)] weight: i32 }
+
+@[derive(Deserialize)]
+type Server = { host: String, ports: List[i32] }
+
+@[derive(Deserialize), toml(unknown = "ignore")]
+type Config = { title: String, server: Server, peer: List[Peer] }
+
+/// A typed read of a parsed document: the first error with its line.
+fn typed(label: str, src: str) uses io {
+    let mut l = label.bytes()
+    bytes.append(inout l, ": ".bytes())
+    let d = match doc.parse(src.bytes()) {
+        Ok(x) => x
+        Err(e) => {
+            bytes.append(inout l, doc.error_text(e))
+            io.outln(l)
+            return
+        }
+    }
+    let r: Result[Config, serialization.Error] = toml.from_doc(d)
+    match r {
+        Ok(c) => {
+            bytes.append(inout l, "ok, ".bytes())
+            bytes.append(inout l, bytes.from_u64(c.peer.len() as u64))
+            bytes.append(inout l, " peers".bytes())
+            io.outln(l)
+        }
+        Err(e) => {
+            for x in serialization.errors(e) {
+                let mut m = l.copy()
+                bytes.append(inout m, "line ".bytes())
+                bytes.append(inout m, num(doc.line_at(d, x.path)))
+                bytes.append(inout m, ": ".bytes())
+                bytes.append(inout m, serialization.error_text(x))
+                io.outln(m)
+            }
+        }
+    }
+}
+
+fn main() uses io {
+    let d = doc.parse(SRC.bytes()).unwrap()
+    io.outln("-- the tree".bytes())
+    let mut ids: List[u32] = List.new()
+    walk(d, d.root, List.new(), inout ids)
+
+    io.outln("-- values in the order of the file: by node index".bytes())
+    // insertion sort of the scalars and static arrays by index
+    let mut leaves: List[u32] = List.new()
+    for id in ids {
+        let k = doc.kind(d, id)
+        if k == doc.TABLE || k == doc.ARRAY { continue }
+        leaves.push(id)
+        let mut i = leaves.len() - 1
+        while i > 0 && leaves[i - 1] > leaves[i] {
+            let t = leaves[i - 1].copy()
+            leaves[i - 1] = leaves[i].copy()
+            leaves[i] = t
+            i -= 1
+        }
+    }
+    let mut l: List[u8] = List.new()
+    for id in leaves {
+        if l.len() > 0 { l.push(32) }
+        bytes.append(inout l, num(doc.line(d, id)))
+    }
+    io.outln(l)
+
+    io.outln("-- paths".bytes())
+    where_(d, "")
+    where_(d, "title")
+    where_(d, "server.ports")
+    where_(d, "server.ports[1]")
+    where_(d, "server.ports[2]")
+    where_(d, "server.opts.alpn[0]")
+    where_(d, "peer")
+    where_(d, "peer[1]")
+    where_(d, "peer[1].name")
+    where_(d, "peer[1].link.up")
+    where_(d, "peer[2].name")
+    where_(d, "peer[0].weight")
+    where_(d, "limits")
+    where_(d, "limits.conns.max")
+    where_(d, "dotted.key")
+    where_(d, "dotted.key.v")
+    where_(d, "dotted")
+    where_(d, "nothing.here")
+    where_(d, "title.sub")
+    where_(d, "server.ports[x]")
+
+    io.outln("-- members and elements".bytes())
+    let mut m = doc.key_at(d, d.root, 1)
+    bytes.append(inout m, " ".bytes())
+    bytes.append(inout m, doc.key_at(d, d.root, 4))
+    bytes.append(inout m, " [".bytes())
+    bytes.append(inout m, doc.key_at(d, d.root, 9))
+    bytes.append(inout m, "] ".bytes())
+    let past = if doc.child_at(d, d.root, 9).is_none() { "none" } else { "some" }
+    bytes.append(inout m, past.bytes())
+    let title = doc.child_at(d, d.root, 0).unwrap()
+    let scalar = if doc.child_at(d, title, 0).is_none() { " none" } else { " some" }
+    bytes.append(inout m, scalar.bytes())
+    bytes.append(inout m, " [".bytes())
+    bytes.append(inout m, doc.key_at(d, title, 0))
+    bytes.append(inout m, "]".bytes())
+    io.outln(m)
+
+    io.outln("-- a header on the last line, without a newline".bytes())
+    let e = doc.parse("a = 1\n[t]".bytes()).unwrap()
+    io.outln(num(doc.line_at(e, "t".bytes())))
+    let f = doc.parse("[x.y.z]\nk = 1\n[x]\n".bytes()).unwrap()
+    let mut n = num(doc.line_at(f, "x".bytes()))
+    n.push(32)
+    bytes.append(inout n, num(doc.line_at(f, "x.y".bytes())))
+    n.push(32)
+    bytes.append(inout n, num(doc.line_at(f, "x.y.z".bytes())))
+    io.outln(n)
+
+    io.outln("-- typed values of a parsed document, errors with their lines".bytes())
+    typed("good", "title = \"t\"\nextra = 1\n[server]\nhost = \"h\"\nports = [80, 443]\n[[peer]]\nname = \"a\"\n[[peer]]\nname = \"b\"\nweight = 2\n")
+    typed("wrong kind", "title = 1\n[server]\nhost = \"h\"\nports = [1]\n[[peer]]\nname = \"a\"\n")
+    typed("in a list", "title = \"t\"\n[server]\nhost = \"h\"\nports = [1,\n  \"two\"]\n[[peer]]\nname = \"a\"\n")
+    typed("missing member", "title = \"t\"\n\n[server]\nports = []\n[[peer]]\nname = \"a\"\n")
+    typed("in the second table", "title = \"t\"\n[server]\nhost = \"h\"\nports = []\n[[peer]]\nname = \"a\"\n\n[[peer]]\nname = \"b\"\nweight = \"heavy\"\n")
+    typed("unknown member", "title = \"t\"\n[server]\nhost = \"h\"\nports = []\n\ncolor = \"red\"\n[[peer]]\nname = \"a\"\n")
+    typed("missing table", "title = \"t\"\n[[peer]]\nname = \"a\"\n")
+    typed("syntax", "title = \"t\"\n[server]\n[server]\n")
+}

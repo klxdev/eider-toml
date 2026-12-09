@@ -16,8 +16,10 @@
 //!   Reading is strict like JSON's: a key no field takes is an error unless
 //!   `@[toml(unknown = "ignore")]`, and every error names its place (`servers[1].port`).
 //!   TOML has no null: an absent option inside a list cannot be written (an error), and the top
-//!   level must be a table.
-//! - The flattened subset eider-pkg reads (`eider.toml`, `eider.lock`): `parse` flattens a
+//!   level must be a table. `from_doc` and `from_node` read from a document that is already
+//!   parsed, which then says where a value is (`doc.line_at(d, e.path)` for an error).
+//! - The flattened subset (older; eider-lang's tools read `eider.toml` and `eider.lock` through
+//!   the document since eider-lang #174, and new code should not start here): `parse` flattens a
 //!   document into `Entry` values keyed by their full dotted key (the n-th `[[a]]` table is the
 //!   prefix `a.<n>`), with source lines; `get`, `children` and `quote` work on that. It holds
 //!   comments, `[a]` / `[a.b]` headers, `[[a]]` arrays of tables, bare, quoted and dotted keys,
@@ -658,5 +660,15 @@ pub fn from_bytes_with[T: serialization.Deserialize](src: List[u8], lim: doc.Lim
         Ok(x) => x
         Err(e) => { return Err(serialization.error_at(List.new(), doc.error_text(e))) }
     }
-    T.deserialize(doc.deserializer(d, d.root))
+    from_doc(d)
 }
+
+/// The value of type T in a document that is already parsed (`doc.parse`). The caller keeps the
+/// document, so it can say where a value is: `doc.line_at(d, e.path)` is the line of an error
+/// `e` (a missing or an unknown member is reported at its table: the path is the table's), and
+/// `doc.line_at(d, "server.port".bytes())` the line of a value that was read.
+pub fn from_doc[T: serialization.Deserialize](d: doc.Doc) -> Result[T, serialization.Error] { from_node(d, d.root) }
+
+/// The value of type T at node `node` of a parsed document (a table read as a record, an array
+/// as a list, ...). Error paths start at the node.
+pub fn from_node[T: serialization.Deserialize](d: doc.Doc, node: u32) -> Result[T, serialization.Error] { T.deserialize(doc.deserializer(d, node)) }

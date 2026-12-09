@@ -6,7 +6,9 @@
 //! (`inf` and `nan` too), booleans, offset and local date-times, dates and times, arrays (of any
 //! mix, across lines) and inline tables. The rules of the spec are checked: a key is defined once,
 //! a table is defined once, an inline table or a static array is closed, a dotted key cannot
-//! extend a table that a header defined. Errors carry the 1-based line and column.
+//! extend a table that a header defined. Errors carry the 1-based line and column, and every
+//! node the line it was written on (`line`; `locate` and `line_at` find a node by the path a
+//! `std/serialization` error names).
 //!
 //! A parsed document is an arena, like eider-json's (Eider has value semantics, so a tree of
 //! owned nodes would be copied on every read): a node is named by its index (`u32`), scalars
@@ -655,29 +657,35 @@ fn close_dotted(inout p: P, t: u32) {
 
 // ---- headers
 
-/// The table a header's intermediate segment names (`[a.b.c]`: a and b).
-fn walk(inout p: P, cur: u32, seg: List[u8]) -> Result[u32, ParseError] {
+/// The table a header's intermediate segment names (`[a.b.c]`: a and b). `at` is where the
+/// header starts: its errors are reported there.
+fn walk(inout p: P, cur: u32, seg: List[u8], at: ParseError) -> Result[u32, ParseError] {
     match find(p, cur, seg.copy()) {
         Some(child) => {
             let k = p.doc.nodes[child as usize].kind
             if k == TABLE {
-                if state_of(p, child) == CLOSED { return Err(fail(p, "an inline table cannot be extended")) }
+                if state_of(p, child) == CLOSED { return Err(fail_at(at, "an inline table cannot be extended")) }
                 return Ok(child)
             }
             if k == ARRAY && state_of(p, child) == TABLES { return Ok(last_elem(p, child)) }
-            Err(fail(p, "the key is already a value, not a table"))
+            Err(fail_at(at, "the key is already a value, not a table"))
         }
         None => {
-            let ln = p.line.copy()
-            let nt = add_cont(inout p, TABLE, IMPLICIT, ln)
+            let nt = add_cont(inout p, TABLE, IMPLICIT, at.line)
             put(inout p, cur, seg, nt)
             Ok(nt)
         }
     }
 }
 
+fn fail_at(at: ParseError, m: str) -> ParseError { ParseError(at.line, at.col, String.from(m)) }
+
 /// `[a.b]` or `[[a.b]]` (the cursor is at the first `[`): the table that follows belongs here.
+/// What is wrong with the header's text is reported where it is; what is wrong with the table
+/// it names (defined twice, not a table) at the start of the header.
 fn header(inout p: P) -> Result[u32, ParseError] {
+    let at = ParseError(p.line, p.col, String.from(""))
+    let line = p.line.copy()
     bump(inout p)
     let is_array = peek(p) == 91
     if is_array { bump(inout p) }
@@ -691,20 +699,19 @@ fn header(inout p: P) -> Result[u32, ParseError] {
     }
     end_line(inout p)?
     let mut cur = p.doc.root.copy()
-    for i in 0..(parts.len() - 1) { cur = walk(inout p, cur, parts[i].copy())? }
+    for i in 0..(parts.len() - 1) { cur = walk(inout p, cur, parts[i].copy(), at)? }
     let last = parts[parts.len() - 1].copy()
-    let line = p.line - 1
     match find(p, cur, last.copy()) {
         Some(child) => {
             let k = p.doc.nodes[child as usize].kind
             if is_array {
-                if k != ARRAY || state_of(p, child) != TABLES { return Err(fail(p, "the key is already defined and is not an array of tables")) }
+                if k != ARRAY || state_of(p, child) != TABLES { return Err(fail_at(at, "the key is already defined and is not an array of tables")) }
                 let nt = add_cont(inout p, TABLE, DEFINED, line)
                 push_elem(inout p, child, nt)
                 return Ok(nt)
             }
-            if k != TABLE { return Err(fail(p, "the key is already defined and is not a table")) }
-            if state_of(p, child) != IMPLICIT { return Err(fail(p, "the table is defined twice")) }
+            if k != TABLE { return Err(fail_at(at, "the key is already defined and is not a table")) }
+            if state_of(p, child) != IMPLICIT { return Err(fail_at(at, "the table is defined twice")) }
             set_state(inout p, child, DEFINED)
             Ok(child)
         }
@@ -783,6 +790,102 @@ pub fn get(d: Doc, id: u32, key: List[u8]) -> Option[u32] {
 }
 
 fn text(d: Doc, id: u32) -> List[u8] { d.strs[d.nodes[id as usize].a as usize].copy() }
+
+/// The key of member `i` of a table, in the order the members were first written (empty when
+/// `id` is not a table or has no member `i`).
+pub fn key_at(d: Doc, id: u32, i: u32) -> List[u8] {
+    if kind(d, id) != TABLE { return List.new() }
+    let c = cont(d, id)
+    if (i as usize) >= c.keys.len() { return List.new() }
+    c.keys[i as usize].copy()
+}
+
+/// Member `i` of a table or element `i` of an array.
+pub fn child_at(d: Doc, id: u32, i: u32) -> Option[u32] {
+    let k = kind(d, id)
+    if k != ARRAY && k != TABLE { return None }
+    let c = cont(d, id)
+    if (i as usize) >= c.vals.len() { return None }
+    Some(c.vals[i as usize].copy())
+}
+
+/// The 1-based source line of a node: where a value starts (an array or an inline table at
+/// its opening bracket), and for a table where it first appears: its `[header]` (each element
+/// of an array of tables has its own `[[header]]`), or the dotted key or the longer header
+/// that names it before that. The root is line 1; an array of tables has the line of its first
+/// `[[header]]`.
+///
+/// Nodes are numbered in source order: of two values, the one written first has the smaller
+/// index, whatever tables they are in, so sorting by index gives the order of the file.
+pub fn line(d: Doc, id: u32) -> u32 { d.nodes[id as usize].line }
+
+/// The node a `std/serialization` path names, as a reader's errors give it (`servers[1].host`;
+/// the empty path is the root): `doc.locate(d, e.path)` is the value an error is about. None
+/// when there is no such value (the path of a missing member, say). Paths do not quote keys,
+/// so `a.b` is member `b` of table `a` or the member with the key "a.b": the first, in the
+/// order of the file, that leads to a value.
+pub fn locate(d: Doc, path: List[u8]) -> Option[u32] { locate_from(d, d.root, path, 0) }
+
+fn locate_from(d: Doc, id: u32, path: List[u8], from: usize) -> Option[u32] {
+    if from >= path.len() { return Some(id) }
+    let k = kind(d, id)
+    if k == ARRAY {
+        // `[n]`
+        if path[from] != 91 { return None }
+        let mut i = from + 1
+        let mut n: u64 = 0
+        let mut digits = 0
+        while i < path.len() && bytes.is_digit(path[i]) && digits < 10 {
+            n = n * 10 + (path[i] - 48) as u64
+            i += 1
+            digits += 1
+        }
+        if digits == 0 || i >= path.len() || path[i] != 93 { return None }
+        let c = cont(d, id)
+        if n >= c.vals.len() as u64 { return None }
+        let mut next = i + 1
+        if next < path.len() && path[next] == 46 { next += 1 }
+        return locate_from(d, c.vals[n as usize].copy(), path, next)
+    }
+    if k != TABLE { return None }
+    let c = cont(d, id)
+    for i in 0..c.keys.len() {
+        let end = from + c.keys[i].len()
+        if end > path.len() || !bytes.eq(bytes.slice(path, from, end), c.keys[i]) { continue }
+        if end == path.len() { return Some(c.vals[i].copy()) }
+        let mut next = end.copy()
+        if path[end] == 46 {
+            next = end + 1
+        } else if path[end] != 91 {
+            continue
+        }
+        match locate_from(d, c.vals[i].copy(), path, next) {
+            Some(x) => { return Some(x) }
+            None => {}
+        }
+    }
+    None
+}
+
+/// The source line of the value at `path` (`locate`), or, when there is none, of the nearest
+/// value around it that exists: the line to report an error of a reader at
+/// (`doc.line_at(d, e.path)`; a missing member is reported at its table).
+pub fn line_at(d: Doc, path: List[u8]) -> u32 {
+    let mut p = path.copy()
+    while p.len() > 0 {
+        match locate(d, p) {
+            Some(id) => { return line(d, id) }
+            None => {}
+        }
+        // drop the last segment
+        let mut cut: usize = 0
+        for i in 0..p.len() {
+            if p[i] == 46 || p[i] == 91 { cut = i }
+        }
+        p = bytes.slice(p, 0, cut)
+    }
+    line(d, d.root)
+}
 
 /// The path-style name of a node kind, for messages.
 fn kind_word(k: u32) -> str {

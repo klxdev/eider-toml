@@ -42,8 +42,8 @@ unknown -> missing field `title`
 type -> title: expected a string, found an integer
 syntax -> line 1, column 9: expected a value
 dup -> line 2, column 9: the key is defined twice
-table twice -> line 4, column 1: the table is defined twice
-inline closed -> line 3, column 1: an inline table cannot be extended
+table twice -> line 3, column 1: the table is defined twice
+inline closed -> line 2, column 1: an inline table cannot be extended
 path -> servers[0].port: expected an integer, found a string
 local time -> created: expected a date-time with a UTC offset, found a local date or time
 1
